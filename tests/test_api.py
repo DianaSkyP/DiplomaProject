@@ -10,16 +10,13 @@ from utils.api_client import YougileAPIClient
 
 @allure.feature("API тесты YouGile")
 class TestYougileAPI:
-    """Класс с API тестами для YouGile"""
 
     @pytest.fixture(autouse=True)
     def setup(self):
-        """Настройка перед каждым тестом"""
         self.api_client = YougileAPIClient()
 
     @pytest.fixture
     def test_project_data(self) -> Dict[str, Any]:
-        """Тестовые данные для проекта"""
         unique_name = f"Test Project {uuid.uuid4().hex[:8]}"
         return {
             "title": unique_name
@@ -27,9 +24,6 @@ class TestYougileAPI:
 
     @pytest.fixture
     def created_project(self, test_project_data):
-        """Создать проект для тестирования
-        и автоматически удалить после теста
-        """
         project_id = None
         try:
             with allure.step("Создать тестовый проект"):
@@ -53,7 +47,6 @@ class TestYougileAPI:
                     "Project ID should not be empty"
                 )
 
-                # Получаем полную информацию о проекте через GET
                 with allure.step("Получить полную информацию о проекте"):
                     get_response = (
                         self.api_client.get_project(project_id)
@@ -89,7 +82,6 @@ class TestYougileAPI:
         "Проверка создания проекта с корректными данными"
     )
     def test_create_project_positive(self, test_project_data):
-        """Тест создания проекта с валидными данными"""
         project_id = None
         try:
             with allure.step("Создать проект"):
@@ -97,7 +89,6 @@ class TestYougileAPI:
                     self.api_client.create_project(test_project_data)
                 )
 
-                # Прикрепляем ответ к отчету
                 allure.attach(
                     str(response.status_code),
                     name="Response Status Code",
@@ -121,7 +112,6 @@ class TestYougileAPI:
             with allure.step("Проверить структуру ответа"):
                 response_data = response.json()
 
-                # Проверка наличия ID
                 assert "id" in response_data, (
                     "Response should contain project ID"
                 )
@@ -133,8 +123,6 @@ class TestYougileAPI:
                     "Project ID should not be empty"
                 )
 
-                # При создании API возвращает только ID
-                # Для проверки title нужно получить проект
                 if "title" in response_data:
                     assert response_data["title"] == (
                         test_project_data["title"]
@@ -146,7 +134,6 @@ class TestYougileAPI:
                         response_data["title"], str
                     ), "Title should be a string"
                 else:
-                    # Если title нет в ответе создания, проверяем через GET
                     with allure.step("Проверить title через GET запрос"):
                         get_response = (
                             self.api_client.get_project(project_id)
@@ -183,7 +170,6 @@ class TestYougileAPI:
         "Проверка получения существующего проекта по ID"
     )
     def test_get_project_positive(self, created_project):
-        """Тест получения проекта по ID"""
         project_id = created_project["id"]
         original_title = created_project["original_request"]["title"]
 
@@ -205,13 +191,11 @@ class TestYougileAPI:
         with allure.step("Проверить корректность данных"):
             response_data = response.json()
 
-            # Проверка ID
             assert response_data["id"] == project_id, (
                 f"Project ID mismatch. Expected: {project_id}, "
                 f"Got: {response_data.get('id')}"
             )
 
-            # Проверка title
             assert "title" in response_data, (
                 "Response should contain project title"
             )
@@ -220,7 +204,6 @@ class TestYougileAPI:
                 f"Got: {response_data.get('title')}"
             )
 
-            # Проверка типа данных
             assert isinstance(
                 response_data["id"], str
             ), "ID should be a string"
@@ -234,7 +217,6 @@ class TestYougileAPI:
         "Проверка обновления существующего проекта"
     )
     def test_update_project_positive(self, created_project):
-        """Тест обновления проекта"""
         project_id = created_project["id"]
         original_title = created_project["data"]["title"]
         updated_data = {
@@ -267,15 +249,12 @@ class TestYougileAPI:
         with allure.step("Проверить корректность обновления"):
             response_data = response.json()
 
-            # Проверка ID - должен остаться тем же
             assert response_data["id"] == project_id, (
                 f"Project ID should not change. "
                 f"Expected: {project_id}, "
                 f"Got: {response_data.get('id')}"
             )
 
-            # При обновлении API возвращает только ID
-            # Проверяем title через GET запрос
             if "title" not in response_data:
                 with allure.step(
                     "Получить обновленный проект для проверки"
@@ -288,7 +267,6 @@ class TestYougileAPI:
                     )
                     response_data = verification_response.json()
 
-            # Проверка обновленного title
             assert "title" in response_data, (
                 "Response should contain project title"
             )
@@ -298,13 +276,11 @@ class TestYougileAPI:
                 f"Got: {response_data.get('title')}"
             )
 
-            # Проверка что title действительно изменился
             assert response_data["title"] != original_title, (
                 f"Title should be different from original. "
                 f"Original: {original_title}, "
                 f"Updated: {response_data.get('title')}"
             )
-
 
     @allure.story("Управление проектами")
     @allure.title("Создание проекта с пустыми данными")
@@ -312,7 +288,6 @@ class TestYougileAPI:
         "Проверка ошибки при создании проекта с пустыми данными"
     )
     def test_create_project_negative_empty_data(self):
-        """Тест создания проекта с пустыми данными"""
         invalid_data = {}
 
         with allure.step(
@@ -320,7 +295,6 @@ class TestYougileAPI:
         ):
             response = self.api_client.create_project(invalid_data)
 
-            # Прикрепляем запрос и ответ для отладки
             allure.attach(
                 str(invalid_data),
                 name="Request Data",
@@ -344,7 +318,6 @@ class TestYougileAPI:
                 f"got {actual_code}. Error: {error_msg}"
             )
 
-            # Проверка что ответ не содержит ID проекта
             try:
                 response_data = response.json()
                 assert "id" not in response_data, (
@@ -352,7 +325,6 @@ class TestYougileAPI:
                     f"Got project ID: {response_data.get('id')}"
                 )
             except (ValueError, KeyError):
-                # Если ответ не JSON или пустой - это нормально
                 pass
 
     @allure.story("Управление проектами")
@@ -361,8 +333,6 @@ class TestYougileAPI:
         "Проверка ошибки при получении несуществующего проекта"
     )
     def test_get_project_negative_nonexistent_id(self):
-        """Тест получения несуществующего проекта"""
-        # Используем валидный формат UUID, но несуществующий ID
         nonexistent_id = "aaaaaaaa-aaaa-aaaa-aaaa-aaaaaaaaaaaa"
 
         with allure.step(
@@ -370,7 +340,6 @@ class TestYougileAPI:
         ):
             response = self.api_client.get_project(nonexistent_id)
 
-            # Прикрепляем ID для отладки
             allure.attach(
                 nonexistent_id,
                 name="Requested Project ID",
@@ -390,15 +359,12 @@ class TestYougileAPI:
                 f"got {actual_code}. Error: {error_msg}"
             )
 
-            # Проверка что ответ не содержит данные проекта
             try:
                 response_data = response.json()
-                # Если есть данные, проверяем что ID не совпадает
                 if "id" in response_data:
                     assert response_data["id"] != nonexistent_id, (
                         "Should not return project data "
                         "for nonexistent ID"
                     )
             except (ValueError, KeyError):
-                # Для 404 ошибки пустой JSON - это нормально
                 pass

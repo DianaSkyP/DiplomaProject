@@ -1,13 +1,11 @@
 """
 Тестовые данные для автоматизации тестирования
 """
-from typing import Dict, List, Any
 
 
 class TestData:
     """Класс с тестовыми данными"""
 
-    # Пользователи для тестирования
     USERS = {
         "valid_user": {
             "email": "test@example.com",
@@ -15,13 +13,12 @@ class TestData:
             "username": "testuser"
         },
         "admin_user": {
-            "email": "admin@example.com", 
+            "email": "admin@example.com",
             "password": "admin123",
             "username": "admin"
         }
     }
 
-    # API endpoints
     API_ENDPOINTS = {
         "projects": "/api-v2/projects",
         "project_by_id": "/api-v2/projects/{project_id}",
@@ -29,7 +26,6 @@ class TestData:
         "register": "/api/auth/register"
     }
 
-    # Тестовые данные для проектов
     PROJECT_DATA = {
         "valid_project": {
             "title": "Test Project"
@@ -44,7 +40,6 @@ class TestData:
         "empty_project": {}
     }
 
-    # Ожидаемые сообщения
     MESSAGES = {
         "success_login": "Добро пожаловать!",
         "error_invalid_credentials": "Неверный логин или пароль",
@@ -53,7 +48,6 @@ class TestData:
         "error_project_not_found": "Проект не найден"
     }
 
-    # Селекторы для UI тестов YouGile
     SELECTORS = {
         "login_form": {
             "email_input": "input[name='email']",
@@ -76,5 +70,4 @@ class TestData:
     }
 
 
-# Экземпляр тестовых данных
 test_data = TestData()

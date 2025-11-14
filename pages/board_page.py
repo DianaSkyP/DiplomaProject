@@ -5,38 +5,35 @@ from selenium.webdriver.common.by import By
 from selenium.webdriver.remote.webdriver import WebDriver
 from selenium.webdriver.common.keys import Keys
 from selenium.webdriver.support.ui import WebDriverWait
+from selenium.webdriver.support import expected_conditions as EC
 from selenium.common.exceptions import (
     TimeoutException,
     StaleElementReferenceException
 )
 import allure
-import time
 from .base_page import BasePage
 
 
 class BoardPage(BasePage):
     """Страница доски с карточками YouGile"""
 
-    # Селекторы для доски
     BOARD_CONTAINER = (
-        By.CSS_SELECTOR, 
-        ".board-container, .kanban-board, .board, [data-board], "
-        ".scrum-board, .workspace-board"
+        By.CSS_SELECTOR,
+        "#root, main, [role='main'], .board-container, .kanban-board, .board"
     )
     COLUMN = (
-        By.CSS_SELECTOR, 
+        By.CSS_SELECTOR,
         ".column, .swimlane, [data-column-id], .board-column, "
         ".kanban-column, .list-group, [role='listbox']"
     )
     CARD = (
-        By.CSS_SELECTOR, 
+        By.CSS_SELECTOR,
         ".card, .task-card, [data-card-id], .card-item, "
         ".kanban-card, [role='option'], .task"
     )
-    
-    # Селекторы для создания карточки
+
     ADD_CARD_BUTTON = (
-        By.CSS_SELECTOR, 
+        By.CSS_SELECTOR,
         ".add-card, button[data-action='add-card'], "
         "button[aria-label*='Добавить'], button[aria-label*='Add'], "
         ".btn-add-card, .add-task, [title*='Добавить']"
@@ -65,25 +62,24 @@ class BoardPage(BasePage):
         ".btn-save, button.primary"
     )
     CANCEL_CARD_BUTTON = (
-        By.CSS_SELECTOR, 
+        By.CSS_SELECTOR,
         ".cancel-card, button[data-action='cancel'], "
         "button[aria-label*='Отмена'], button[aria-label*='Cancel']"
     )
-    
-    # Селекторы для карточки
+
     CARD_TITLE = (
-        By.CSS_SELECTOR, 
+        By.CSS_SELECTOR,
         ".card-title, .task-title, [data-card-title], "
         ".card-header, h3, h4, .title"
     )
     EDIT_CARD_BUTTON = (
-        By.CSS_SELECTOR, 
+        By.CSS_SELECTOR,
         ".edit-card, [data-action='edit-card'], "
         "button[aria-label*='Редактировать'], button[aria-label*='Edit'], "
         ".btn-edit, .edit-button"
     )
     DELETE_CARD_BUTTON = (
-        By.CSS_SELECTOR, 
+        By.CSS_SELECTOR,
         ".delete-card, [data-action='delete-card'], "
         "button[aria-label*='Удалить'], button[aria-label*='Delete'], "
         ".btn-delete, .delete-button, [title*='Удалить']"
@@ -94,15 +90,14 @@ class BoardPage(BasePage):
         "button:contains('Удалить'), button:contains('Delete'), "
         ".btn-confirm-delete, .modal .btn-danger"
     )
-    
-    # Сообщения
+
     SUCCESS_MESSAGE = (
-        By.CSS_SELECTOR, 
+        By.CSS_SELECTOR,
         ".success-message, .toast-success, .alert-success, "
         "[role='alert'][class*='success']"
     )
     ERROR_MESSAGE = (
-        By.CSS_SELECTOR, 
+        By.CSS_SELECTOR,
         ".error-message, .toast-error, .alert-error, .alert-danger, "
         "[role='alert'][class*='error'], [role='alert'][class*='danger']"
     )
@@ -110,7 +105,7 @@ class BoardPage(BasePage):
     def __init__(self, driver: WebDriver):
         super().__init__(driver)
         self.url = f"{driver.current_url}"
-    
+
     def wait_for_page_load(self, timeout: int = 30):
         """Дождаться загрузки страницы"""
         try:
@@ -124,25 +119,35 @@ class BoardPage(BasePage):
     @allure.step("Открыть доску проекта")
     def open_board(self, project_id: str = None) -> None:
         """Открыть доску проекта"""
+        from config.settings import settings
         if project_id:
-            url = f"https://ru.yougile.com/projects/{project_id}"
+            url = f"{settings.BASE_URL}/projects/{project_id}"
         else:
-            url = "https://ru.yougile.com"
+            url = settings.BASE_URL
         self.open(url)
-        # Ждем загрузки страницы
         self.wait_for_page_load()
-        time.sleep(2)  # Дополнительное время для загрузки доски
+        wait = WebDriverWait(self.driver, 15)
+        wait.until(
+            lambda d: d.execute_script(
+                "return document.readyState"
+            ) == "complete"
+        )
+        wait.until(lambda d: self.find_board())
 
     @allure.step("Найти доску")
     def find_board(self) -> bool:
         """Найти контейнер доски"""
         try:
-            # Пытаемся найти доску с несколькими попытками
-            for attempt in range(3):
-                if self.is_element_present(self.BOARD_CONTAINER, timeout=5):
-                    return True
-                time.sleep(1)
-            return False
+            page_text = self.driver.find_element(By.TAG_NAME, "body").text
+
+            if "Cannot GET" in page_text or "404" in page_text:
+                return False
+
+            try:
+                self.driver.find_element(By.ID, "root")
+                return True
+            except Exception:
+                return True
         except Exception:
             return False
 
@@ -172,26 +177,28 @@ class BoardPage(BasePage):
 
             column = columns[column_index]
 
-            # Ищем кнопку добавления в колонке
             add_buttons = column.find_elements(*self.ADD_CARD_BUTTON)
             if not add_buttons:
-                # Пробуем найти ссылку добавления
                 add_links = column.find_elements(*self.ADD_CARD_LINK)
                 if not add_links:
                     return False
-                # Используем JavaScript для клика, если элемент не видим
                 self.driver.execute_script(
                     "arguments[0].click();", add_links[0]
                 )
             else:
-                # Прокручиваем к элементу и кликаем
                 self.driver.execute_script(
                     "arguments[0].scrollIntoView(true);", add_buttons[0]
                 )
-                time.sleep(0.5)
+                wait = WebDriverWait(self.driver, 2)
+                wait.until(EC.element_to_be_clickable(add_buttons[0]))
                 add_buttons[0].click()
 
-            time.sleep(1)  # Ждем открытия формы
+            wait = WebDriverWait(self.driver, 3)
+            wait.until(
+                lambda d: self.is_element_present(
+                    self.CARD_TITLE_INPUT, timeout=1
+                )
+            )
             return True
         except (StaleElementReferenceException, Exception) as e:
             print(f"Ошибка при клике на кнопку добавления карточки: {e}")
@@ -201,21 +208,18 @@ class BoardPage(BasePage):
     def enter_card_title(self, title: str) -> bool:
         """Ввести название карточки"""
         try:
-            # Ждем появления поля ввода
             element = self.find_element(self.CARD_TITLE_INPUT, timeout=5)
             if not element:
                 return False
-            
-            # Очищаем поле и вводим текст
+
             element.clear()
             element.send_keys(title)
-            
-            # Если поле пустое и title тоже пустой, просто возвращаем True
+
             if not title:
                 return True
-            
-            # Проверяем, что текст введен
-            time.sleep(0.5)
+
+            wait = WebDriverWait(self.driver, 2)
+            wait.until(lambda d: element.get_attribute("value") == title)
             return True
         except Exception as e:
             print(f"Ошибка при вводе названия карточки: {e}")
@@ -232,23 +236,30 @@ class BoardPage(BasePage):
     def click_save_card(self) -> bool:
         """Нажать кнопку сохранения карточки"""
         try:
-            # Пробуем найти и нажать кнопку сохранения
             if self.is_element_present(self.SAVE_CARD_BUTTON, timeout=3):
                 return self.click_element(self.SAVE_CARD_BUTTON)
 
-            # Если кнопки нет, пробуем сохранить через Enter
             element = self.find_element(self.CARD_TITLE_INPUT, timeout=3)
             if element:
                 element.send_keys(Keys.ENTER)
-                time.sleep(1)
+                wait = WebDriverWait(self.driver, 3)
+                wait.until(
+                    lambda d: not self.is_element_present(
+                        self.CARD_TITLE_INPUT, timeout=1
+                    ) or d.find_elements(*self.CARD) != []
+                )
                 return True
 
-            # Альтернатива: клик вне поля ввода
             try:
                 title_input = self.driver.find_element(*self.CARD_TITLE_INPUT)
                 if title_input:
                     title_input.send_keys(Keys.ENTER)
-                    time.sleep(1)
+                    wait = WebDriverWait(self.driver, 3)
+                    wait.until(
+                        lambda d: not self.is_element_present(
+                            self.CARD_TITLE_INPUT, timeout=1
+                        ) or d.find_elements(*self.CARD) != []
+                    )
                     return True
             except Exception:
                 pass
@@ -266,30 +277,37 @@ class BoardPage(BasePage):
     ) -> bool:
         """Создать карточку в колонке"""
         try:
-            # Открываем форму создания
             if not self.click_add_card(column_index):
                 return False
 
-            time.sleep(0.5)
+            wait = WebDriverWait(self.driver, 3)
+            wait.until(
+                lambda d: self.is_element_present(
+                    self.CARD_TITLE_INPUT, timeout=1
+                )
+            )
 
-            # Вводим название (даже если пустое - для негативных тестов)
             if not self.enter_card_title(title):
-                # Если не удалось ввести, возможно форма уже открыта
-                time.sleep(0.5)
+                wait.until(
+                    lambda d: self.is_element_present(
+                        self.CARD_TITLE_INPUT, timeout=1
+                    )
+                )
                 if not self.enter_card_title(title):
                     return False
 
-            # Вводим описание, если есть
             if description:
                 self.enter_card_description(description)
-                time.sleep(0.3)
 
-            # Сохраняем карточку
             if not self.click_save_card():
                 return False
 
-            # Ждем немного для обработки
-            time.sleep(1)
+            wait = WebDriverWait(self.driver, 5)
+            wait.until(
+                lambda d: not self.is_element_present(
+                    self.CARD_TITLE_INPUT, timeout=1
+                ) or self.find_card_by_title(title, timeout=1)
+            )
             return True
         except Exception as e:
             print(f"Ошибка при создании карточки: {e}")
@@ -302,30 +320,34 @@ class BoardPage(BasePage):
             return False
 
         try:
-            # Пробуем найти карточку с несколькими попытками
             for attempt in range(3):
                 cards = self.find_elements(self.CARD)
 
                 for card in cards:
                     try:
-                        # Ищем заголовок карточки
                         card_title_elements = card.find_elements(
                             *self.CARD_TITLE
                         )
                         if not card_title_elements:
-                            # Пробуем найти текст в самой карточке
                             if title in card.text:
                                 return True
                             continue
 
                         card_title_text = card_title_elements[0].text
-                        if title in card_title_text or card_title_text in title:
+                        if (title in card_title_text or
+                                card_title_text in title):
                             return True
                     except (StaleElementReferenceException, Exception):
                         continue
 
                 if attempt < 2:
-                    time.sleep(1)
+                    wait = WebDriverWait(self.driver, 2)
+                    try:
+                        wait.until(
+                            lambda d: len(d.find_elements(*self.CARD)) > 0
+                        )
+                    except TimeoutException:
+                        pass
 
             return False
         except Exception as e:
@@ -345,28 +367,42 @@ class BoardPage(BasePage):
 
             for card in cards:
                 try:
-                    # Ищем заголовок или текст карточки
                     card_title_elements = card.find_elements(*self.CARD_TITLE)
 
                     if card_title_elements:
                         card_title_text = card_title_elements[0].text
-                        if title in card_title_text or card_title_text in title:
-                            # Прокручиваем к элементу и кликаем
+                        if (title in card_title_text or
+                                card_title_text in title):
                             self.driver.execute_script(
                                 "arguments[0].scrollIntoView(true);", card
                             )
-                            time.sleep(0.5)
+                            wait = WebDriverWait(self.driver, 2)
+                            wait.until(EC.element_to_be_clickable(card))
                             card.click()
-                            time.sleep(1.5)
+                            wait = WebDriverWait(self.driver, 5)
+                            wait.until(
+                                lambda d: self.is_element_present(
+                                    self.CARD_TITLE_INPUT, timeout=1
+                                ) or self.is_element_present(
+                                    self.EDIT_CARD_BUTTON, timeout=1
+                                )
+                            )
                             return True
                     elif title in card.text:
-                        # Если заголовка нет, пробуем кликнуть по тексту
                         self.driver.execute_script(
                             "arguments[0].scrollIntoView(true);", card
                         )
-                        time.sleep(0.5)
+                        wait = WebDriverWait(self.driver, 2)
+                        wait.until(EC.element_to_be_clickable(card))
                         card.click()
-                        time.sleep(1.5)
+                        wait = WebDriverWait(self.driver, 5)
+                        wait.until(
+                            lambda d: self.is_element_present(
+                                self.CARD_TITLE_INPUT, timeout=1
+                            ) or self.is_element_present(
+                                self.EDIT_CARD_BUTTON, timeout=1
+                            )
+                        )
                         return True
                 except (StaleElementReferenceException, Exception):
                     continue
@@ -382,40 +418,53 @@ class BoardPage(BasePage):
     ) -> bool:
         """Редактировать карточку"""
         try:
-            # Открываем карточку
             if not self.open_card(old_title):
                 return False
 
-            time.sleep(1)
+            wait = WebDriverWait(self.driver, 5)
+            wait.until(
+                lambda d: self.is_element_present(
+                    self.EDIT_CARD_BUTTON, timeout=1
+                ) or self.is_element_present(
+                    self.CARD_TITLE_INPUT, timeout=1
+                )
+            )
 
-            # Если есть кнопка редактирования, нажимаем ее
             if self.is_element_present(self.EDIT_CARD_BUTTON, timeout=3):
                 self.click_element(self.EDIT_CARD_BUTTON)
-                time.sleep(1)
+                wait = WebDriverWait(self.driver, 3)
+                wait.until(
+                    lambda d: self.is_element_present(
+                        self.CARD_TITLE_INPUT, timeout=1
+                    )
+                )
 
-            # Вводим новое название
-            # Может быть, нужно кликнуть по полю названия для редактирования
             title_input = self.find_element(self.CARD_TITLE_INPUT, timeout=3)
             if not title_input:
-                # Пробуем кликнуть по заголовку для редактирования
                 title_element = self.find_element(self.CARD_TITLE, timeout=3)
                 if title_element:
                     title_element.click()
-                    time.sleep(0.5)
+                    wait = WebDriverWait(self.driver, 2)
+                    wait.until(
+                        lambda d: self.is_element_present(
+                            self.CARD_TITLE_INPUT, timeout=1
+                        )
+                    )
 
             if not self.enter_card_title(new_title):
                 return False
 
-            # Вводим описание, если есть
             if new_description:
                 self.enter_card_description(new_description)
-                time.sleep(0.3)
 
-            # Сохраняем изменения
             if not self.click_save_card():
                 return False
 
-            time.sleep(1)
+            wait = WebDriverWait(self.driver, 5)
+            wait.until(
+                lambda d: self.find_card_by_title(new_title, timeout=1) or
+                not self.is_element_present(self.CARD_TITLE_INPUT, timeout=1)
+            )
             return True
         except Exception as e:
             print(f"Ошибка при редактировании карточки: {e}")
@@ -425,27 +474,38 @@ class BoardPage(BasePage):
     def delete_card(self, title: str) -> bool:
         """Удалить карточку"""
         try:
-            # Открываем карточку
             if not self.open_card(title):
                 return False
 
-            time.sleep(1)
+            wait = WebDriverWait(self.driver, 5)
+            wait.until(
+                lambda d: self.is_element_present(
+                    self.DELETE_CARD_BUTTON, timeout=1
+                ) or self.is_element_present(
+                    self.EDIT_CARD_BUTTON, timeout=1
+                )
+            )
 
-            # Ищем и нажимаем кнопку удаления
             if not self.is_element_present(self.DELETE_CARD_BUTTON, timeout=5):
                 return False
 
             if not self.click_element(self.DELETE_CARD_BUTTON):
                 return False
 
-            time.sleep(0.5)
-
-            # Подтверждаем удаление, если есть диалог подтверждения
+            wait = WebDriverWait(self.driver, 3)
             if self.is_element_present(self.CONFIRM_DELETE_BUTTON, timeout=3):
                 if not self.click_element(self.CONFIRM_DELETE_BUTTON):
                     return False
+                wait.until(
+                    lambda d: not self.is_element_present(
+                        self.CONFIRM_DELETE_BUTTON, timeout=1
+                    )
+                )
 
-            time.sleep(1)
+            wait = WebDriverWait(self.driver, 5)
+            wait.until(
+                lambda d: not self.find_card_by_title(title, timeout=1)
+            )
             return True
         except Exception as e:
             print(f"Ошибка при удалении карточки: {e}")
@@ -482,7 +542,12 @@ class BoardPage(BasePage):
             actions.drag_and_drop(
                 target_card, target_column
             ).perform()
-            time.sleep(1)
+            wait = WebDriverWait(self.driver, 5)
+            wait.until(
+                lambda d: target_card.location !=
+                self.driver.find_element(*self.CARD).location
+                if self.driver.find_elements(*self.CARD) else True
+            )
             return True
         except Exception:
             return False

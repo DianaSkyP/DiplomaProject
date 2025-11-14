@@ -15,7 +15,6 @@ from config.settings import settings
 
 @pytest.fixture(scope="session")
 def browser_config():
-    """Конфигурация браузера для тестов"""
     return {
         "browser": settings.BROWSER,
         "headless": settings.HEADLESS,
@@ -25,7 +24,6 @@ def browser_config():
 
 @pytest.fixture(scope="function")
 def driver(browser_config):
-    """Фикстура для создания драйвера браузера"""
     browser = browser_config["browser"].lower()
 
     if browser == "chrome":
@@ -56,7 +54,6 @@ def driver(browser_config):
     else:
         raise ValueError(f"Неподдерживаемый браузер: {browser}")
 
-    # Настройка таймаутов
     driver.implicitly_wait(settings.IMPLICIT_WAIT)
     driver.set_page_load_timeout(settings.PAGE_LOAD_TIMEOUT)
 
@@ -67,48 +64,57 @@ def driver(browser_config):
 
 @pytest.fixture(scope="function")
 def api_client():
-    """Фикстура для API клиента"""
-    import requests
+    """Фикстура для API клиента YouGile"""
+    from utils.api_client import YougileAPIClient
 
-    session = requests.Session()
-    session.timeout = settings.API_TIMEOUT
+    if not settings.API_TOKEN:
+        pytest.skip("API_TOKEN not configured")
 
-    if settings.API_TOKEN:
-        auth_header = f"Bearer {settings.API_TOKEN}"
-        session.headers.update({"Authorization": auth_header})
-
-    return session
+    return YougileAPIClient(token=settings.API_TOKEN)
 
 
 @pytest.fixture(scope="function")
 def authenticated_driver(driver, api_client):
-    """Фикстура для авторизованного драйвера через API токен"""
+    """Фикстура для авторизованного драйвера через UI форму"""
     import allure
+    from pages.login_page import LoginPage
+    from selenium.webdriver.support.ui import WebDriverWait
 
-    if not settings.API_TOKEN:
-        raise ValueError("YOUGILE_TOKEN is required for UI tests")
+    if not settings.TEST_EMAIL or not settings.TEST_PASSWORD:
+        raise ValueError(
+            "TEST_EMAIL and TEST_PASSWORD are required for UI tests"
+        )
 
-    with allure.step("Авторизация через API токен"):
-        driver.get(settings.BASE_URL)
-        driver.execute_script(
-            f"localStorage.setItem('authToken', '{settings.API_TOKEN}');"
+    with allure.step("Авторизация через UI форму"):
+        login_page = LoginPage(driver)
+        login_page.login(settings.TEST_EMAIL, settings.TEST_PASSWORD)
+
+        wait = WebDriverWait(driver, 10)
+        wait.until(
+            lambda d: login_page.is_login_successful() or
+            ("login" not in d.current_url.lower() and
+             "settings-account" in d.current_url)
         )
-        driver.execute_script(
-            f"sessionStorage.setItem('authToken', '{settings.API_TOKEN}');"
-        )
-        driver.refresh()
+
+        if not login_page.is_login_successful():
+            current_url = driver.current_url
+            if ("login" not in current_url and
+                    "settings-account" in current_url):
+                pass
+            else:
+                raise Exception(
+                    f"Login failed for user {settings.TEST_EMAIL}"
+                )
 
     return driver
 
 
 @pytest.hookimpl(tryfirst=True, hookwrapper=True)
 def pytest_runtest_makereport(item, call):
-    """Хук для создания скриншотов при падении тестов"""
     outcome = yield
     rep = outcome.get_result()
 
     if rep.when == "call" and rep.failed:
-        # Получаем драйвер из фикстуры
         if "driver" in item.fixturenames:
             driver = item.funcargs["driver"]
             try:
@@ -125,7 +131,6 @@ def pytest_runtest_makereport(item, call):
 
 
 def pytest_configure(config):
-    """Конфигурация pytest"""
     import os
     os.makedirs(settings.SCREENSHOTS_DIR, exist_ok=True)
     os.makedirs(settings.REPORTS_DIR, exist_ok=True)

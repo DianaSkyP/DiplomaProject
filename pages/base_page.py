@@ -1,7 +1,6 @@
 """
 Базовый класс для Page Object моделей
 """
-from selenium.webdriver.common.by import By
 from selenium.webdriver.support.ui import WebDriverWait
 from selenium.webdriver.support import expected_conditions as EC
 from selenium.webdriver.remote.webdriver import WebDriver
@@ -22,7 +21,9 @@ class BasePage:
         with allure.step(f"Открыть страницу {url}"):
             self.driver.get(url)
 
-    def find_element(self, locator: tuple, timeout: int = 10) -> Optional[object]:
+    def find_element(
+        self, locator: tuple, timeout: int = 10
+    ) -> Optional[object]:
         """Найти элемент с ожиданием"""
         try:
             return WebDriverWait(self.driver, timeout).until(
@@ -86,7 +87,9 @@ class BasePage:
         except TimeoutException:
             return False
 
-    def wait_for_element_visible(self, locator: tuple, timeout: int = 10) -> bool:
+    def wait_for_element_visible(
+        self, locator: tuple, timeout: int = 10
+    ) -> bool:
         """Дождаться видимости элемента"""
         try:
             WebDriverWait(self.driver, timeout).until(

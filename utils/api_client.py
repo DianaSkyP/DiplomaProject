@@ -2,7 +2,6 @@
 API клиент для YouGile
 """
 import json
-import os
 import requests
 from typing import Dict, Any, Optional, List
 import allure
@@ -21,8 +20,6 @@ class YougileAPIClient:
         self.base_url = settings.API_URL
         self.token = token or settings.API_TOKEN
 
-        # Если токен не предоставлен, но есть email/password,
-        # попробуем авторизоваться
         if not self.token and (email or password):
             if email and password:
                 self.token = self._authenticate(email, password)
@@ -37,38 +34,29 @@ class YougileAPIClient:
                 "Please set token or provide credentials."
             )
 
-        # Формат заголовка согласно документации YouGile API:
-        # Для api-v1: Authorization: YOUGILE-KEY <ключ API>
-        # Для api-v2: используем Bearer token или API ключ
         self.headers = {
             "Content-Type": "application/json"
         }
 
-        # Определяем формат по базовому URL
         if "/api-v1" in self.base_url or "/data/api-v1" in self.base_url:
             self.headers["Authorization"] = (
                 f"YOUGILE-KEY {self.token}"
             )
         elif "/api-v2" in self.base_url:
-            # Для api-v2 используем Bearer token
             self.headers["Authorization"] = f"Bearer {self.token}"
         else:
-            # Для /data endpoints пробуем Bearer token
             self.headers["Authorization"] = f"Bearer {self.token}"
 
         self.session = requests.Session()
         self.session.headers.update(self.headers)
         self.session.timeout = settings.API_TIMEOUT
 
-        # Устанавливаем cookie с user_key для авторизации
-        # Используем только домен ru.yougile.com чтобы избежать дубликатов
         self.session.cookies.set(
             "user_key",
             self.token,
             domain=".ru.yougile.com"
         )
 
-        # Инициализация сессии для /data endpoints
         if "/data" in self.base_url or "/api-v2" in self.base_url:
             self._initialize_session()
 
@@ -76,29 +64,23 @@ class YougileAPIClient:
     def _initialize_session(self) -> None:
         """Инициализировать сессию через /data/init"""
         try:
-            init_url = "https://yougile.com/data/init"
+            init_url = settings.DATA_INIT_URL
             response = self.session.get(init_url, timeout=settings.API_TIMEOUT)
             if response.status_code == 200:
-                # Сессия инициализирована, cookies установлены
                 pass
         except Exception:
-            # Если не удалось инициализировать, продолжаем без этого
             pass
 
     @allure.step("Авторизация через логин и пароль")
     def _authenticate(self, email: str, password: str) -> str:
-        """Авторизация через email и пароль для получения API ключа
-        Согласно документации: POST /api-v2/auth/keys
-        """
-        # Получаем companyId из настроек или пробуем без него
+        """Авторизация через email и пароль для получения API ключа"""
         auth_endpoint = "/auth/keys"
         login_data = {
             "login": email,
             "password": password
         }
 
-        # Если есть companyId в окружении, добавляем его
-        company_id = os.getenv("YOUGILE_COMPANY_ID")
+        company_id = settings.COMPANY_ID
         if company_id:
             login_data["companyId"] = company_id
 
@@ -139,14 +121,12 @@ class YougileAPIClient:
         """Выполнить HTTP запрос"""
         url = f"{self.base_url}{endpoint}"
 
-        # Отладочная информация
-        print(f"\n🔍 DEBUG: {method.upper()} {url}")
-        print(f"📋 Headers: {dict(self.session.headers)}")
-        print(f"🍪 Cookies: {dict(self.session.cookies)}")
+        print(f"\nDEBUG: {method.upper()} {url}")
+        print(f"Headers: {dict(self.session.headers)}")
+        print(f"Cookies: {dict(self.session.cookies)}")
         if data:
-            print(f"📦 Data: {json.dumps(data, ensure_ascii=False)}")
+            print(f"Data: {json.dumps(data, ensure_ascii=False)}")
 
-        # Прикрепляем информацию о запросе к Allure
         try:
             allure.attach(
                 f"{method.upper()} {url}",
@@ -160,7 +140,7 @@ class YougileAPIClient:
                     attachment_type=allure.attachment_type.JSON
                 )
         except Exception:
-            pass  # Если Allure недоступен, продолжаем выполнение
+            pass
 
         try:
             if method.upper() == "GET":
@@ -174,11 +154,9 @@ class YougileAPIClient:
             else:
                 raise ValueError(f"Unsupported HTTP method: {method}")
 
-            # Отладочная информация об ответе
-            print(f"✅ Response Status: {response.status_code}")
-            print(f"📥 Response: {response.text[:500]}")  # первые 500 символов
+            print(f"Response Status: {response.status_code}")
+            print(f"Response: {response.text[:500]}")
 
-            # Прикрепляем информацию об ответе к Allure
             try:
                 allure.attach(
                     str(response.status_code),
@@ -187,7 +165,6 @@ class YougileAPIClient:
                 )
                 if response.text:
                     try:
-                        # Попытка форматировать JSON
                         response_json = response.json()
                         allure.attach(
                             json.dumps(
@@ -199,14 +176,13 @@ class YougileAPIClient:
                             attachment_type=allure.attachment_type.JSON
                         )
                     except (ValueError, AttributeError):
-                        # Если не JSON, прикрепляем как текст
                         allure.attach(
-                            response.text[:1000],  # Ограничиваем размер
+                            response.text[:1000],
                             name="Response Body",
                             attachment_type=allure.attachment_type.TEXT
                         )
             except Exception:
-                pass  # Если Allure недоступен, продолжаем выполнение
+                pass
 
             return response
 
@@ -243,16 +219,11 @@ class YougileAPIClient:
 
     @allure.step("Получить сообщение об ошибке")
     def get_error_message(self, response: requests.Response) -> str:
-        """Получить сообщение об ошибке
-        Согласно документации: ответ содержит result: "error"
-        и поле error с описанием
-        """
+        """Получить сообщение об ошибке"""
         try:
             response_data = response.json()
-            # Согласно документации, ошибка в поле "error"
             if "error" in response_data:
                 return response_data.get("error", "Unknown error")
-            # Альтернативные форматы
             return (
                 response_data.get("message") or
                 response_data.get("error") or
@@ -267,14 +238,12 @@ class YougileAPIClient:
     ) -> requests.Response:
         """Создать проект"""
         self._validate_project_data(project_data)
-        # Endpoint для создания проекта согласно API v2
         return self._make_request("POST", "/projects", project_data)
 
     @allure.step("Получить проект по ID: {project_id}")
     def get_project(self, project_id: str) -> requests.Response:
         """Получить проект по ID"""
         self._validate_project_id(project_id)
-        # Endpoint для получения проекта согласно API v2
         return self._make_request("GET", f"/projects/{project_id}")
 
     @allure.step("Обновить проект {project_id}")
@@ -286,22 +255,21 @@ class YougileAPIClient:
         """Обновить проект"""
         self._validate_project_id(project_id)
         self._validate_project_data(project_data)
-        # Согласно документации: /api-v1/{resource}
         return self._make_request(
             "PUT", f"/projects/{project_id}", project_data
         )
 
     @allure.step("Удалить проект: {project_id}")
     def delete_project(self, project_id: str) -> requests.Response:
-        """Удалить проект"""
+        """Удалить проект (пометить как удаленный)"""
         self._validate_project_id(project_id)
-        # Согласно документации: /api-v1/{resource}
-        return self._make_request("DELETE", f"/projects/{project_id}")
+        return self._make_request(
+            "PUT", f"/projects/{project_id}", {"deleted": True}
+        )
 
     @allure.step("Получить все проекты")
     def get_all_projects(self) -> requests.Response:
         """Получить все проекты"""
-        # Согласно документации: /api-v1/{resource}
         return self._make_request("GET", "/projects")
 
     @allure.step("Создать проект и получить ID")
@@ -326,14 +294,209 @@ class YougileAPIClient:
     def wait_for_project_deletion(
         self,
         project_id: str,
-        max_attempts: int = 3
+        max_attempts: int = 3,
+        initial_delay: float = 0.2
     ) -> bool:
-        """Ожидать удаления проекта"""
+        """Ожидать удаления проекта с экспоненциальной задержкой
+
+        Проверяет существование проекта без задержки на первой попытке,
+        затем использует экспоненциальную задержку между попытками.
+        """
         import time
 
-        for _ in range(max_attempts):
+        for attempt in range(max_attempts):
             if not self.project_exists(project_id):
                 return True
-            time.sleep(1)
+
+            if attempt < max_attempts - 1:
+                delay = initial_delay * (2 ** attempt)
+                time.sleep(min(delay, 1.0))
 
         return False
+
+    @allure.step("Создать карточку: {title}")
+    def create_task(
+        self,
+        title: str,
+        description: str = "",
+        column_id: str = None,
+        project_id: str = None,  # Параметр для совместимости
+        board_id: str = None  # Новый параметр для досок
+    ) -> requests.Response:
+        """Создать карточку (task) в проекте или на доске
+
+        Args:
+            title: Название карточки
+            description: Описание карточки
+            column_id: ID колонки (опционально)
+            project_id: ID проекта (для совместимости, не используется)
+            board_id: ID доски (для досок)
+
+        Returns:
+            Response с созданной карточкой
+        """
+        task_data = {"title": title}
+
+        if description:
+            task_data["description"] = description
+
+        if column_id:
+            task_data["columnId"] = column_id
+
+        if board_id and not column_id:
+            task_data["boardId"] = board_id
+
+        return self._make_request("POST", "/tasks", task_data)
+
+    @allure.step("Получить карточку: {task_id}")
+    def get_task(self, task_id: str) -> requests.Response:
+        """Получить информацию о карточке"""
+        return self._make_request("GET", f"/tasks/{task_id}")
+
+    @allure.step("Обновить карточку: {task_id}")
+    def update_task(
+        self,
+        task_id: str,
+        title: str = None,
+        description: str = None,
+        column_id: str = None
+    ) -> requests.Response:
+        """Обновить карточку"""
+        task_data = {}
+
+        if title is not None:
+            task_data["title"] = title
+
+        if description is not None:
+            task_data["description"] = description
+
+        if column_id is not None:
+            task_data["columnId"] = column_id
+
+        return self._make_request("PUT", f"/tasks/{task_id}", task_data)
+
+    @allure.step("Удалить карточку: {task_id}")
+    def delete_task(self, task_id: str) -> requests.Response:
+        """Удалить карточку (пометить как удаленную)"""
+        return self._make_request(
+            "PUT", f"/tasks/{task_id}", {"deleted": True}
+        )
+
+    @allure.step("Получить все карточки проекта: {project_id}")
+    def get_project_tasks(self, project_id: str) -> requests.Response:
+        """Получить все карточки проекта"""
+        return self._make_request(
+            "GET", f"/tasks?stickerId={project_id}"
+        )
+
+    @allure.step("Получить колонки проекта: {project_id}")
+    def get_project_columns(self, project_id: str) -> requests.Response:
+        """Получить колонки (columns) проекта"""
+        return self._make_request("GET", f"/columns?boardId={project_id}")
+
+    @allure.step("Создать доску: {board_data}")
+    def create_board(self, board_data: Dict[str, Any]) -> requests.Response:
+        """Создать доску (board)
+
+        Args:
+            board_data: Данные доски, например {"title": "Название доски"}
+
+        Returns:
+            Response с созданной доской
+        """
+        if not isinstance(board_data, dict):
+            raise ValueError("Board data must be a dictionary")
+        return self._make_request("POST", "/boards", board_data)
+
+    @allure.step("Получить доску по ID: {board_id}")
+    def get_board(self, board_id: str) -> requests.Response:
+        """Получить доску по ID
+
+        Args:
+            board_id: ID доски
+
+        Returns:
+            Response с данными доски
+        """
+        if not board_id or not isinstance(board_id, str):
+            raise ValueError("Board ID must be a non-empty string")
+        return self._make_request("GET", f"/boards/{board_id}")
+
+    @allure.step("Обновить доску {board_id}")
+    def update_board(
+        self, board_id: str, board_data: Dict[str, Any]
+    ) -> requests.Response:
+        """Обновить доску
+
+        Args:
+            board_id: ID доски
+            board_data: Новые данные доски
+
+        Returns:
+            Response с обновленной доской
+        """
+        if not board_id or not isinstance(board_id, str):
+            raise ValueError("Board ID must be a non-empty string")
+        if not isinstance(board_data, dict):
+            raise ValueError("Board data must be a dictionary")
+        return self._make_request(
+            "PUT", f"/boards/{board_id}", board_data
+        )
+
+    @allure.step("Удалить доску: {board_id}")
+    def delete_board(self, board_id: str) -> requests.Response:
+        """Удалить доску (пометить как удаленную)
+
+        Args:
+            board_id: ID доски
+
+        Returns:
+            Response с результатом удаления
+        """
+        if not board_id or not isinstance(board_id, str):
+            raise ValueError("Board ID must be a non-empty string")
+        return self._make_request(
+            "PUT", f"/boards/{board_id}", {"deleted": True}
+        )
+
+    @allure.step("Получить колонки доски: {board_id}")
+    def get_board_columns(self, board_id: str) -> requests.Response:
+        """Получить колонки (columns) доски
+
+        Args:
+            board_id: ID доски
+
+        Returns:
+            Response со списком колонок доски
+        """
+        if not board_id or not isinstance(board_id, str):
+            raise ValueError("Board ID must be a non-empty string")
+        return self._make_request(
+            "GET", f"/columns?boardId={board_id}"
+        )
+
+    @allure.step("Создать доску и получить её ID")
+    def create_board_and_get_id(self, board_data: Dict[str, Any]) -> str:
+        """Создать доску и вернуть её ID
+
+        Args:
+            board_data: Данные доски
+
+        Returns:
+            ID созданной доски
+
+        Raises:
+            Exception: Если не удалось создать доску или получить ID
+        """
+        response = self.create_board(board_data)
+        if not self.is_successful_response(response, [201]):
+            raise Exception(
+                f"Failed to create board: "
+                f"{self.get_error_message(response)}"
+            )
+
+        board_id = response.json().get("id")
+        if not board_id:
+            raise Exception("Board ID not found in response")
+
+        return board_id

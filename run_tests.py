@@ -77,7 +77,6 @@ def main():
 
     args = parser.parse_args()
 
-    # Проверка наличия токена для API тестов
     if args.mode in ["api", "all"]:
         import os
         if not os.getenv("YOUGILE_TOKEN"):
@@ -85,7 +84,6 @@ def main():
             print("Установите токен: export YOUGILE_TOKEN=your_token_here")
             sys.exit(1)
 
-    # Запуск тестов
     success = False
     if args.mode == "ui":
         success = run_ui_tests()
@@ -100,7 +98,6 @@ def main():
 
     print("Тесты выполнены успешно")
 
-    # Генерация и открытие отчета
     if args.report:
         if generate_allure_report():
             open_allure_report()

@@ -5,21 +5,22 @@ from selenium.webdriver.common.by import By
 from selenium.webdriver.remote.webdriver import WebDriver
 import allure
 from .base_page import BasePage
+from config.settings import settings
 
 
 class LoginPage(BasePage):
     """Страница авторизации YouGile"""
 
-    EMAIL_INPUT = (By.NAME, "email")
-    PASSWORD_INPUT = (By.NAME, "password")
-    LOGIN_BUTTON = (By.CSS_SELECTOR, "button[type='submit']")
+    EMAIL_INPUT = (By.CSS_SELECTOR, "input[type='email']")
+    PASSWORD_INPUT = (By.CSS_SELECTOR, "input[type='password']")
+    LOGIN_BUTTON = (By.CSS_SELECTOR, "div[role='button']")
     ERROR_MESSAGE = (By.CSS_SELECTOR, ".error-message")
     FORGOT_PASSWORD_LINK = (By.LINK_TEXT, "Забыли пароль?")
     REGISTER_LINK = (By.LINK_TEXT, "Регистрация")
 
     def __init__(self, driver: WebDriver):
         super().__init__(driver)
-        self.url = "https://ru.yougile.com/login"
+        self.url = f"{settings.BASE_URL}{settings.LOGIN_PAGE_PATH}"
 
     @allure.step("Открыть страницу авторизации")
     def open_login_page(self) -> None:

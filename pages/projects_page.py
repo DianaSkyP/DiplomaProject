@@ -5,27 +5,34 @@ from selenium.webdriver.common.by import By
 from selenium.webdriver.remote.webdriver import WebDriver
 import allure
 from .base_page import BasePage
+from config.settings import settings
 
 
 class ProjectsPage(BasePage):
     """Страница проектов YouGile"""
 
-    CREATE_PROJECT_BUTTON = (By.CSS_SELECTOR, "button[data-testid='create-project']")
+    CREATE_PROJECT_BUTTON = (
+        By.CSS_SELECTOR, "button[data-testid='create-project']"
+    )
     PROJECT_TITLE_INPUT = (By.CSS_SELECTOR, "input[name='title']")
-    PROJECT_DESCRIPTION_INPUT = (By.CSS_SELECTOR, "textarea[name='description']")
+    PROJECT_DESCRIPTION_INPUT = (
+        By.CSS_SELECTOR, "textarea[name='description']"
+    )
     SAVE_PROJECT_BUTTON = (By.CSS_SELECTOR, "button[type='submit']")
     CANCEL_BUTTON = (By.CSS_SELECTOR, "button[type='button']")
     PROJECT_ITEM = (By.CSS_SELECTOR, ".project-item")
     PROJECT_TITLE = (By.CSS_SELECTOR, ".project-title")
     EDIT_PROJECT_BUTTON = (By.CSS_SELECTOR, ".edit-project")
     DELETE_PROJECT_BUTTON = (By.CSS_SELECTOR, ".delete-project")
-    CONFIRM_DELETE_BUTTON = (By.CSS_SELECTOR, "button[data-testid='confirm-delete']")
+    CONFIRM_DELETE_BUTTON = (
+        By.CSS_SELECTOR, "button[data-testid='confirm-delete']"
+    )
     SUCCESS_MESSAGE = (By.CSS_SELECTOR, ".success-message")
     ERROR_MESSAGE = (By.CSS_SELECTOR, ".error-message")
 
     def __init__(self, driver: WebDriver):
         super().__init__(driver)
-        self.url = "https://ru.yougile.com/projects"
+        self.url = f"{settings.BASE_URL}{settings.PROJECTS_PAGE_PATH}"
 
     @allure.step("Открыть страницу проектов")
     def open_projects_page(self) -> None:
@@ -84,19 +91,25 @@ class ProjectsPage(BasePage):
         return False
 
     @allure.step("Редактировать проект: {title}")
-    def edit_project(self, old_title: str, new_title: str, new_description: str = "") -> bool:
+    def edit_project(
+        self, old_title: str, new_title: str, new_description: str = ""
+    ) -> bool:
         """Редактировать проект"""
         projects = self.find_elements(self.PROJECT_ITEM)
         for project in projects:
             if old_title in project.text:
-                edit_button = project.find_element(*self.EDIT_PROJECT_BUTTON)
+                edit_button = project.find_element(
+                    *self.EDIT_PROJECT_BUTTON
+                )
                 edit_button.click()
                 break
         else:
             return False
         if not self.enter_project_title(new_title):
             return False
-        if new_description and not self.enter_project_description(new_description):
+        if new_description and not self.enter_project_description(
+            new_description
+        ):
             return False
         return self.click_save_project()
 
@@ -106,7 +119,9 @@ class ProjectsPage(BasePage):
         projects = self.find_elements(self.PROJECT_ITEM)
         for project in projects:
             if title in project.text:
-                delete_button = project.find_element(*self.DELETE_PROJECT_BUTTON)
+                delete_button = project.find_element(
+                    *self.DELETE_PROJECT_BUTTON
+                )
                 delete_button.click()
                 break
         else:
